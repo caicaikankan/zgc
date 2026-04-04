@@ -8,7 +8,7 @@ triggers:
       include:
         - .*
       exclude:
-        - master
+        - main
 stages:
   - name: compile
     displayName: 编译
