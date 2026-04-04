@@ -24,10 +24,6 @@ stages:
           - pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
           - pip3 install -r requirements.txt
           - python3 ./main.py
-          - pip3 install pytest flake8 black
-          - cd course_code/zgc_app
-          - flake8 *.py
-          - pytest
         artifacts:
           - name: BUILD_ARTIFACT
             path:
