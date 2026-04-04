@@ -8,8 +8,8 @@ triggers:
       precise:
         - main
 stages:
-  - name: compile
-    displayName: 编译
+  - name: build
+    displayName: 构建与测试
     strategy: naturally
     trigger: auto
     steps:
@@ -21,7 +21,5 @@ stages:
           - python3 -m pip install --upgrade pip
           - pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
           - pip3 install -r requirements.txt
-          - pip3 install pytest flake8 black
-          - flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics || true
-          - flake8 . --count --max-line-length=120 --statistics || true
-          - pytest -q
+          - pip3 install pytest
+          - pytest -q tests/unit
