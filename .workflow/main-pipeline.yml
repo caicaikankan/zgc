@@ -19,7 +19,7 @@ stages:
         pythonVersion: '3.9'
         commands:
           - python3 -m pip install --upgrade pip
-          - pip3 config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
-          - pip3 install -r requirements.txt
-          - pip3 install pytest
-          - pytest -q tests/unit
+          - python3 -m pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+          - python3 -m pip install -r requirements.txt
+          - python3 -m pip install pytest
+          - python3 -m pytest -q tests/unit
