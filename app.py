@@ -5,9 +5,12 @@ from task_manager import TaskManager
 from prompt_manager import PromptManager, PromptConfig
 from datetime import datetime, date, time, timedelta
 import calendar
+import re
+import html
 from prompt_templates import get_prompt_templates
 from pomodoro_manager import PomodoroManager
 import time as _ptime
+from weekly_report_manager import WeeklyReportManager
 
 st.set_page_config(page_title="个人能效管理", page_icon="📋", layout="wide")
 init_loguru(app_name="streamlit_app")
@@ -35,8 +38,21 @@ def _inject_theme():
 [data-testid="stAppViewContainer"]{color-scheme:light}
 [data-testid="stMarkdownContainer"] *{color:var(--text) !important;}
 h1,h2,h3,h4,h5,h6,p,span:not(.timer-value),label,li,small,em,strong,div:not(.timer-value){color:var(--text) !important;}
-h1,h2{color:var(--primary-600) !important}
-h3{color:var(--primary) !important}
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li{color:#374151 !important;}
+[data-testid="stMarkdownContainer"] h1,
+[data-testid="stMarkdownContainer"] h1 span{
+  font-weight:900 !important;
+  background:linear-gradient(180deg,#7c5cff 0%, #6d6ae8 45%, #60a5fa 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent !important;
+}
+[data-testid="stMarkdownContainer"] h2,
+[data-testid="stMarkdownContainer"] h2 span{color:var(--primary-600) !important;font-weight:900 !important;}
+[data-testid="stMarkdownContainer"] h3,
+[data-testid="stMarkdownContainer"] h3 span{color:var(--primary) !important;font-weight:800 !important;}
+[data-testid="stMarkdownContainer"] h4,
+[data-testid="stMarkdownContainer"] h4 span{color:#0f172a !important;font-weight:800 !important;}
+[data-testid="stMarkdownContainer"] a{color:#4f46e5 !important;}
 input,textarea,select{color:var(--text) !important;}
 .stApp{
   background: radial-gradient(1200px 800px at 20% 0%, #f7f7ff 0%, #f4f6fb 35%, #f8fafc 100%);
@@ -101,6 +117,42 @@ div[role="option"]{color:var(--text) !important;}
 [data-testid="stSelectbox"] *::placeholder{color:#9ca3af !important;}
 [data-testid="stMetricValue"]{color:var(--primary);font-weight:800}
 [data-testid="stMetricLabel"]{color:var(--muted)}
+.wk-sec{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:26px;height:26px;border-radius:999px;margin-right:8px;
+  font-weight:900;font-size:14px;color:#ffffff;
+  box-shadow:0 10px 22px rgba(17,24,39,.12);
+}
+.wk-sec-1{background:linear-gradient(135deg,#5b7cff,#7c5cff)}
+.wk-sec-2{background:linear-gradient(135deg,#22c55e,#60a5fa)}
+.wk-sec-3{background:linear-gradient(135deg,#f59e0b,#ff6a3d)}
+.wk-sec-4{background:linear-gradient(135deg,#a78bfa,#ec63d6)}
+.wk-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:2px 10px;border-radius:999px;font-weight:800;font-size:12px;
+  border:1px solid var(--line);margin-left:8px;letter-spacing:.3px;
+}
+.wk-badge-top{
+  color:#4f46e5;background:linear-gradient(180deg,#eef2ff,#e9e5ff);border-color:#dcdff9;
+}
+.wk-item{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:4px 10px;border-radius:999px;border:1px solid var(--line);
+  background:linear-gradient(180deg,#ffffff,#f9fafb);
+  box-shadow:0 10px 20px rgba(17,24,39,.06);
+}
+.wk-item-done{border-color:#bbf7d0}
+.wk-item-new{border-color:#dbeafe}
+.wk-item-focus{border-color:#e9d5ff}
+.wk-tag{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:1px 8px;border-radius:999px;font-weight:900;font-size:12px;
+  border:1px solid rgba(255,255,255,.35);color:#ffffff;
+}
+.wk-tag-focus{background:linear-gradient(135deg,#ff6a3d,#f59e0b)}
+.wk-tag-learn{background:linear-gradient(135deg,#60a5fa,#5b7cff)}
+.wk-tag-done{background:linear-gradient(135deg,#22c55e,#34d399)}
+.wk-tag-idea{background:linear-gradient(135deg,#a78bfa,#ec63d6)}
 .pomo-chip .stButton>button{
   background:linear-gradient(180deg,#eef2ff,#e9e5ff);border-color:#dcdff9;color:#4f46e5
 }
@@ -141,6 +193,23 @@ div[role="option"]{color:var(--text) !important;}
 .pomo-reset .stButton>button{
   background:linear-gradient(180deg,#f5f5f5,#ededed);border-color:#e7e7e7;color:#374151
 }
+.weekly-gen .stButton>button{
+  background:linear-gradient(135deg,#5b7cff 0%, #7c5cff 100%);
+  border-color:transparent;color:#ffffff;text-shadow:0 1px 0 rgba(0,0,0,.15)
+}
+.weekly-save .stButton>button{
+  background:linear-gradient(180deg,#d1fae5,#a7f3d0);border-color:#bbf7d0;color:#065f46
+}
+.weekly-del .stButton>button{
+  background:linear-gradient(135deg,#ff6a3d 0%, #f59e0b 100%);
+  border-color:transparent;color:#ffffff;text-shadow:0 1px 0 rgba(0,0,0,.15)
+}
+.weekly-hero-title{
+  margin-top:14px;text-align:center;font-weight:900;font-size:34px;letter-spacing:.3px;
+  background:linear-gradient(180deg,#7c5cff 0%, #6d6ae8 45%, #60a5fa 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent !important;
+}
+.weekly-hero-sub{margin-top:6px;text-align:center;color:var(--muted);font-size:14px}
 .card-soft{
   background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:16px
 }
@@ -223,6 +292,9 @@ if 'task_manager' not in st.session_state:
 
 if 'pomodoro_manager' not in st.session_state:
     st.session_state.pomodoro_manager = PomodoroManager()
+
+if 'weekly_report_manager' not in st.session_state:
+    st.session_state.weekly_report_manager = WeeklyReportManager()
 
 if 'editing_task_id' not in st.session_state:
     st.session_state.editing_task_id = None
@@ -522,6 +594,264 @@ def pomodoro_view():
                 lab = {"work":"工作","short_break":"短休息","long_break":"长休息"}.get(r.phase, r.phase)
                 st.write(f"- {r.start_time.strftime('%Y-%m-%d %H:%M:%S')} {lab} {r.duration_sec//60} 分钟{f' | 任务#{r.task_id}' if r.task_id else ''}")
 
+def weekly_report_view():
+    st.markdown("<div class='pomo-card'><div class='pomo-card-topbar'></div><div class='weekly-hero-title'>个人周报</div><div class='weekly-hero-sub'>选择一周自动生成草稿，可编辑后保存；右侧可查看并载入历史周报</div></div>", unsafe_allow_html=True)
+    mgr = st.session_state.weekly_report_manager
+    uid = st.session_state.user_id
+
+    def _weekly_clean_legacy_markup(s: str) -> str:
+        txt = s or ""
+        txt = re.sub(r"</?(span|div|h\d)\b[^>]*>", "", txt, flags=re.IGNORECASE)
+        return txt
+
+    def _weekly_md_to_html(md_text: str) -> str:
+        md = _weekly_clean_legacy_markup(md_text or "")
+        lines = md.splitlines()
+        parts: List[str] = ["<div class='weekly-md'>"]
+        in_list = False
+        current_sec: Optional[int] = None
+
+        def close_list():
+            nonlocal in_list
+            if in_list:
+                parts.append("</div>")
+                in_list = False
+
+        def section_badge(n: int) -> str:
+            cls = f"wk-sec wk-sec-{n if 1 <= n <= 4 else 4}"
+            return f"<span class='{cls}'>{n}</span>"
+
+        def top_badge() -> str:
+            return "<span class='wk-badge wk-badge-top'>TOP</span>"
+
+        def render_item_text(t: str) -> str:
+            esc = html.escape(t or "")
+            esc = esc.replace("重点推进", "<span class='wk-tag wk-tag-focus'>重点推进</span>")
+            esc = esc.replace("本周学习", "<span class='wk-tag wk-tag-learn'>本周学习</span>")
+            esc = esc.replace("已完成", "<span class='wk-tag wk-tag-done'>已完成</span>")
+            esc = esc.replace("新想法", "<span class='wk-tag wk-tag-idea'>新想法</span>")
+            return esc
+
+        def item_class(sec: Optional[int], text: str) -> str:
+            base = "wk-item"
+            if sec == 2:
+                base += " wk-item-done"
+            elif sec == 3:
+                base += " wk-item-new"
+            elif sec == 4:
+                base += " wk-item-focus"
+            if "重点推进" in (text or ""):
+                base += " wk-item-focus"
+            return base
+
+        for raw in lines:
+            line = raw.rstrip("\n")
+            if line.strip() == "":
+                close_list()
+                parts.append("<div style='height:10px'></div>")
+                continue
+            if line.startswith("# "):
+                close_list()
+                title = html.escape(line[2:].strip())
+                parts.append(f"<h1 class='wk-h1'>{title}</h1>")
+                continue
+            if line.startswith("## "):
+                close_list()
+                txt = line[3:].strip()
+                m = re.match(r"^(\d+)[\.\、]?\s*(.*)$", txt)
+                sec_n: Optional[int] = None
+                rest = txt
+                if m:
+                    try:
+                        sec_n = int(m.group(1))
+                    except Exception:
+                        sec_n = None
+                    rest = (m.group(2) or "").strip() if sec_n is not None else txt
+                current_sec = sec_n
+                rest_plain = rest.replace("（Top）", "").replace("(Top)", "").replace("Top", "").replace("TOP", "").strip()
+                htxt = html.escape(rest_plain)
+                tb = top_badge() if ("Top" in rest or "TOP" in rest or "（Top）" in rest or "(Top)" in rest) else ""
+                if sec_n is not None:
+                    parts.append(f"<div class='wk-h2'>{section_badge(sec_n)}<span class='wk-h2-text'>{htxt}</span>{tb}</div>")
+                else:
+                    parts.append(f"<div class='wk-h2'><span class='wk-h2-text'>{htxt}</span>{tb}</div>")
+                continue
+            if line.startswith("- "):
+                if not in_list:
+                    parts.append("<div class='wk-list'>")
+                    in_list = True
+                text = line[2:].strip()
+                cls = item_class(current_sec, text)
+                parts.append(f"<div class='{cls}'>{render_item_text(text)}</div>")
+                continue
+            close_list()
+            parts.append(f"<p class='wk-p'>{html.escape(line.strip())}</p>")
+
+        close_list()
+        parts.append("</div>")
+        return "\n".join(parts)
+
+    def _weekly_load_to_editor(ws: date, title: str, content: str) -> None:
+        st.session_state.weekly_sel_date = ws
+        st.session_state.weekly_current_week = ws.isoformat()
+        st.session_state.weekly_report_title = title
+        st.session_state.weekly_report_text = content
+
+    def _weekly_regen_draft(ws: date) -> None:
+        stats_now = mgr.compute_week_stats(uid, ws)
+        st.session_state.weekly_report_text = mgr.render_markdown(stats_now)
+
+    def _weekly_delete_current(ws: date) -> None:
+        rep = mgr.get_report(uid, ws)
+        if rep:
+            mgr.delete_report(uid, rep.id)
+        st.session_state.weekly_report_text = ""
+        st.session_state.weekly_flash = "deleted"
+
+    left, right = st.columns([0.62, 0.38])
+    with left:
+        if "weekly_sel_date" not in st.session_state:
+            st.session_state.weekly_sel_date = date.today()
+        sel_date = st.date_input("选择周（任意日期）", key="weekly_sel_date")
+        ws_dt, we_dt = week_range(datetime(sel_date.year, sel_date.month, sel_date.day), sunday_first=True)
+        ws = ws_dt.date()
+        current_week = ws.isoformat()
+        st.caption(f"周区间：{ws_dt.date().isoformat()} ~ {we_dt.date().isoformat()}")
+        stats = mgr.compute_week_stats(uid, ws)
+        mc1, mc2, mc3, mc4 = st.columns(4)
+        with mc1:
+            st.metric("新增任务", int(stats.get("tasks_created", 0) or 0))
+        with mc2:
+            st.metric("完成任务", int(stats.get("tasks_completed", 0) or 0))
+        with mc3:
+            st.metric("专注番茄", int(stats.get("pomodoro_work_count", 0) or 0))
+        with mc4:
+            st.metric("专注分钟", int(stats.get("pomodoro_work_minutes", 0) or 0))
+
+        if st.session_state.get("weekly_current_week") != current_week:
+            st.session_state.weekly_current_week = current_week
+            existing = mgr.get_report(uid, ws)
+            if existing:
+                st.session_state.weekly_report_title = existing.title
+                st.session_state.weekly_report_text = existing.content
+            else:
+                st.session_state.weekly_report_title = f"个人周报（{ws_dt.date().isoformat()} ~ {we_dt.date().isoformat()}）"
+                st.session_state.weekly_report_text = mgr.render_markdown(stats)
+
+        if "weekly_report_title" not in st.session_state:
+            st.session_state.weekly_report_title = ""
+        if "weekly_report_text" not in st.session_state:
+            st.session_state.weekly_report_text = ""
+        title = st.text_input("周报标题", key="weekly_report_title")
+        content = st.text_area("周报内容（Markdown）", height=420, key="weekly_report_text")
+        b1, b2, b3 = st.columns(3, gap="small")
+        with b1:
+            st.markdown('<div class="weekly-gen">', unsafe_allow_html=True)
+            st.button(
+                "重新生成草稿",
+                key="weekly_btn_gen",
+                use_container_width=True,
+                on_click=_weekly_regen_draft,
+                args=(ws,),
+            )
+            st.markdown("</div>", unsafe_allow_html=True)
+        with b2:
+            st.markdown('<div class="weekly-save">', unsafe_allow_html=True)
+            btn_save = st.button("保存周报", key="weekly_btn_save", use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+        with b3:
+            st.markdown('<div class="weekly-del">', unsafe_allow_html=True)
+            st.button(
+                "删除本周周报",
+                key="weekly_btn_delete",
+                use_container_width=True,
+                on_click=_weekly_delete_current,
+                args=(ws,),
+            )
+            st.markdown("</div>", unsafe_allow_html=True)
+        if btn_save:
+            saved = mgr.upsert_report(uid, ws, title=title or f"个人周报（{current_week}）", content=content or "", stats=stats)
+            st.success(f"已保存：{saved.week_start.isoformat()} 周报")
+        if st.session_state.get("weekly_flash") == "deleted":
+            st.session_state.weekly_flash = None
+            st.success("已删除本周周报")
+        st.markdown("### 预览")
+        st.markdown(_weekly_md_to_html(content or ""), unsafe_allow_html=True)
+    with right:
+        if st.session_state.dev_mode:
+            if st.button("一键生成周报示例（近3周）", key="weekly_demo", use_container_width=True):
+                tm = st.session_state.task_manager
+                pm = st.session_state.pomodoro_manager
+                tm.set_user(uid)
+                base_ws_dt, base_we_dt = week_range(datetime.combine(date.today(), time(0, 0, 0)), sunday_first=True)
+                base_ws = base_ws_dt.date()
+                for i in range(3):
+                    ws_i = base_ws - timedelta(days=7 * i)
+                    if mgr.get_report(uid, ws_i):
+                        continue
+                    ws_dt_i = datetime(ws_i.year, ws_i.month, ws_i.day, 0, 0, 0)
+                    we_dt_i = ws_dt_i + timedelta(days=6)
+                    d1 = ws_dt_i + timedelta(days=1, hours=10)
+                    d2 = ws_dt_i + timedelta(days=3, hours=15)
+                    t1 = tm.add_task(
+                        title=f"周报示例-{ws_i.isoformat()}-重点推进",
+                        description="用于演示周报统计与内容生成",
+                        category="工作",
+                        quadrant=2,
+                    )
+                    t2 = tm.add_task(
+                        title=f"周报示例-{ws_i.isoformat()}-本周学习",
+                        description="用于演示周报统计与内容生成",
+                        category="学习",
+                        quadrant=2,
+                    )
+                    with tm._get_conn() as conn:
+                        conn.execute(
+                            "UPDATE tasks SET created_at = ?, updated_at = ? WHERE id = ?",
+                            (d1.isoformat(timespec="seconds"), d1.isoformat(timespec="seconds"), t1.id),
+                        )
+                        conn.execute(
+                            "UPDATE tasks SET created_at = ?, updated_at = ? WHERE id = ?",
+                            (d2.isoformat(timespec="seconds"), d2.isoformat(timespec="seconds"), t2.id),
+                        )
+                        conn.commit()
+                    tm.update_task(t1.id, completed=True)
+                    with tm._get_conn() as conn:
+                        conn.execute(
+                            "UPDATE completion_history SET timestamp = ? WHERE task_id = ? AND action = 'complete'",
+                            ((ws_dt_i + timedelta(days=4, hours=18)).isoformat(timespec="seconds"), t1.id),
+                        )
+                        conn.commit()
+                    pm.record_session(uid, t1.id, "work", d1, d1 + timedelta(minutes=25), True)
+                    stats_i = mgr.compute_week_stats(uid, ws_i)
+                    mgr.upsert_report(
+                        uid,
+                        ws_i,
+                        title=f"个人周报（{ws_dt_i.date().isoformat()} ~ {we_dt_i.date().isoformat()}）",
+                        content=mgr.render_markdown(stats_i),
+                        stats=stats_i,
+                    )
+                st.success("已生成近3周的周报示例（含任务与番茄钟数据）")
+                st.rerun()
+        st.markdown("### 历史周报")
+        items = mgr.list_reports(uid, limit=30)
+        if not items:
+            st.info("暂无历史周报")
+        else:
+            opt_map = {f"{r.week_start.isoformat()}｜{r.title}": r for r in items}
+            sel = st.selectbox("选择一条周报", list(opt_map.keys()), key="weekly_hist_sel")
+            r = opt_map.get(sel)
+            if r:
+                st.write(f"周区间：{r.week_start.isoformat()} ~ {r.week_end.isoformat()}")
+                st.write(f"更新时间：{r.updated_at.strftime('%Y-%m-%d %H:%M:%S')}")
+                st.button(
+                    "载入到编辑区",
+                    key="weekly_load",
+                    use_container_width=True,
+                    on_click=_weekly_load_to_editor,
+                    args=(r.week_start, r.title, r.content),
+                )
+
 def auth_view():
     st.title("🔐 诸葛菜 - 个人能效系统")
     tabs = st.tabs(["登录", "注册"])
@@ -571,9 +901,13 @@ def auth_view():
 def main():
     st.title("📋 个人能效管理")
     _inject_theme()
-    nav = st.radio("导航", ["首页", "番茄钟"], horizontal=True, key="nav_top")
+    nav = st.radio("导航", ["首页", "番茄钟", "个人周报"], horizontal=True, key="nav_top")
     if nav == "番茄钟":
         pomodoro_view()
+        st.markdown("---")
+        return
+    if nav == "个人周报":
+        weekly_report_view()
         st.markdown("---")
         return
     with st.sidebar:
