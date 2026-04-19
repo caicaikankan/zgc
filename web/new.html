@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>诸葛菜 - 添加任务</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body class="page-editor">
+  <header>
+    <div class="brand">➕ 诸葛菜 - 任务编辑台</div>
+    <nav class="nav">
+      <a href="/web/index.html">首页</a>
+      <a href="/web/tasks.html">任务四象限</a>
+      <a class="active" href="/web/new.html">添加任务</a>
+    </nav>
+  </header>
+  <main>
+    <div class="editor-shell" style="max-width:680px;margin:0 auto">
+      <div class="title"><span>🛠️</span><h2 id="formTitle">创建任务</h2></div>
+      <p class="helper-text" id="formDesc">补齐截止时间、优先级和重复规则，让前后端分离版入口覆盖当前任务系统的核心能力。</p>
+      <p class="form-note">标题、象限、截止时间和重复规则都会直接同步到现有接口，不会修改技术栈和数据库结构。</p>
+      <label>任务标题</label>
+      <input id="title" placeholder="请输入任务标题">
+      <label>任务描述</label>
+      <textarea id="desc" placeholder="请输入任务描述"></textarea>
+      <div class="form-grid">
+        <div>
+          <label>分类</label>
+          <select id="cat"></select>
+        </div>
+        <div>
+          <label>象限</label>
+          <select id="quad">
+            <option value="1">第一象限（重要且紧急）</option>
+            <option value="2">第二象限（重要不紧急）</option>
+            <option value="3">第三象限（不重要但紧急）</option>
+            <option value="4">第四象限（不重要不紧急）</option>
+          </select>
+        </div>
+        <div>
+          <label>优先级</label>
+          <select id="priority">
+            <option value="高">高</option>
+            <option value="中" selected>中</option>
+            <option value="低">低</option>
+          </select>
+        </div>
+        <div>
+          <label>截止时间</label>
+          <input id="dueAt" type="datetime-local">
+        </div>
+      </div>
+      <div class="toggle-row">
+        <label class="checkbox-row"><input id="completed" type="checkbox"> 已完成</label>
+        <label class="checkbox-row"><input id="isRecurring" type="checkbox"> 重复任务</label>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label>重复规则</label>
+          <select id="recurRule">
+            <option value="none">不重复</option>
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+          </select>
+        </div>
+        <div>
+          <label>重复截止日期</label>
+          <input id="recurUntil" type="datetime-local">
+        </div>
+      </div>
+      <div class="action-row" style="margin-top:16px">
+        <button id="btn" onclick="submit()">创建任务</button>
+        <a class="ghost-link" href="/web/tasks.html">返回任务矩阵</a>
+      </div>
+      <div id="msg" style="margin-top:12px"></div>
+    </div>
+  </main>
+  <footer>添加成功后可前往“任务四象限”查看并拖拽调整</footer>
+  <script>
+    const qs = new URLSearchParams(window.location.search);
+    const editId = qs.get('id');
+
+    function syncRecurringState(){
+      const enabled = document.getElementById('isRecurring').checked;
+      document.getElementById('recurRule').disabled = !enabled;
+      document.getElementById('recurUntil').disabled = !enabled;
+    }
+
+    function toLocalInput(iso){
+      if(!iso) return '';
+      return String(iso).slice(0, 16);
+    }
+
+    function toApiDate(localValue){
+      if(!localValue) return null;
+      return new Date(localValue).toISOString().slice(0, 19);
+    }
+
+    async function initCats(){
+      const res = await fetch('/api/categories');
+      const cats = await res.json();
+      const sel = document.getElementById('cat');
+      cats.forEach(c=>{
+        const op = document.createElement('option');
+        op.value = c; op.textContent = c;
+        sel.appendChild(op);
+      });
+    }
+
+    async function initEdit(){
+      if(!editId) return;
+      document.getElementById('formTitle').textContent = '编辑任务';
+      document.getElementById('formDesc').textContent = '当前为编辑模式，保存后会更新任务的标题、象限、截止时间、优先级和重复规则。';
+      document.getElementById('btn').textContent = '保存修改';
+      const res = await fetch('/api/tasks/' + editId);
+      if(!res.ok){
+        document.getElementById('msg').textContent = '未找到要编辑的任务';
+        return;
+      }
+      const task = await res.json();
+      document.getElementById('title').value = task.title || '';
+      document.getElementById('desc').value = task.description || '';
+      document.getElementById('cat').value = task.category || '工作';
+      document.getElementById('quad').value = String(task.quadrant || 1);
+      document.getElementById('priority').value = task.priority || '中';
+      document.getElementById('dueAt').value = toLocalInput(task.due_at);
+      document.getElementById('completed').checked = !!task.completed;
+      document.getElementById('isRecurring').checked = !!task.is_recurring;
+      document.getElementById('recurRule').value = task.recurrence_rule || 'none';
+      document.getElementById('recurUntil').value = toLocalInput(task.recurrence_until);
+      syncRecurringState();
+    }
+
+    async function submit(){
+      const btn = document.getElementById('btn');
+      btn.disabled = true;
+      const body = {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('desc').value.trim(),
+        category: document.getElementById('cat').value,
+        quadrant: Number(document.getElementById('quad').value),
+        due_at: toApiDate(document.getElementById('dueAt').value),
+        completed: document.getElementById('completed').checked,
+        priority: document.getElementById('priority').value,
+        is_recurring: document.getElementById('isRecurring').checked,
+        recurrence_rule: document.getElementById('recurRule').value,
+        recurrence_until: toApiDate(document.getElementById('recurUntil').value)
+      };
+      if(!body.title){ document.getElementById('msg').textContent='标题不能为空'; btn.disabled=false; return; }
+      if(!body.is_recurring){ body.recurrence_rule = 'none'; body.recurrence_until = null; }
+      if(body.is_recurring && body.recurrence_rule === 'none'){ document.getElementById('msg').textContent='重复任务请选择规则'; btn.disabled=false; return; }
+      const url = editId ? ('/api/tasks/' + editId) : '/api/tasks';
+      const method = editId ? 'PUT' : 'POST';
+      const res = await fetch(url, { method, headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      const data = await res.json();
+      if(!res.ok){
+        document.getElementById('msg').textContent = data.detail || '保存失败';
+        btn.disabled = false;
+        return;
+      }
+      document.getElementById('msg').textContent = (editId ? '更新成功：' : '添加成功：') + data.title;
+      btn.disabled = false;
+    }
+    async function init(){
+      await initCats();
+      await initEdit();
+      syncRecurringState();
+      document.getElementById('isRecurring').addEventListener('change', syncRecurringState);
+    }
+    init();
+  </script>
+</body>
+</html>

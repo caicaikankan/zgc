@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>诸葛菜 - 统计首页</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="page-home">
+  <header>
+    <div class="brand">📊 诸葛菜 - 统计首页</div>
+    <nav class="nav">
+      <a class="active" href="/web/index.html">首页</a>
+      <a href="/web/tasks.html">任务四象限</a>
+      <a href="/web/new.html">添加任务</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero-banner">
+      <div class="hero-copy">
+        <h1>让任务分层，而不是堆在一起</h1>
+        <p>这里展示前后端分离版入口的核心统计，覆盖总量、完成进度、临期压力和重复任务规模，保持和主应用一致的数据口径。</p>
+        <div class="hero-badges">
+          <span>高对比四象限</span>
+          <span>拖拽联动</span>
+          <span>截止时间提醒</span>
+        </div>
+      </div>
+      <div class="hero-spot">今天先解决最紧急的那一格，再处理剩下的杂音。</div>
+    </section>
+    <div class="title"><span>📊</span><h2>任务统计</h2></div>
+    <p class="helper-text">通过首页快速感知任务压力、完成度和象限分布，再跳转到矩阵视图做拖拽调整。</p>
+    <section class="stats" id="stats">
+      <div class="kpi"><div class="kpi-label">总任务数</div><div class="kpi-value" id="total">0</div></div>
+      <div class="kpi"><div class="kpi-label">已完成</div><div class="kpi-value" id="completed">0</div></div>
+      <div class="kpi"><div class="kpi-label">未完成</div><div class="kpi-value" id="pending">0</div></div>
+      <div class="kpi"><div class="kpi-label">已逾期</div><div class="kpi-value" id="overdue">0</div></div>
+      <div class="kpi"><div class="kpi-label">3天内到期</div><div class="kpi-value" id="dueSoon">0</div></div>
+      <div class="kpi"><div class="kpi-label">重复任务</div><div class="kpi-value" id="recurring">0</div></div>
+    </section>
+    <section class="stats-summary">
+      <div class="summary-card">
+        <div class="summary-head">
+          <strong>今日任务气压表</strong>
+          <span class="summary-pill" id="summaryTag">准备中</span>
+        </div>
+        <p class="helper-text" id="summaryMessage">正在读取统计数据...</p>
+        <div class="summary-meters">
+          <div class="meter-row"><label>A象限</label><div class="meter-track"><span class="meter-fill a" id="barA" style="width:0%"></span></div><span id="countA">0</span></div>
+          <div class="meter-row"><label>B象限</label><div class="meter-track"><span class="meter-fill b" id="barB" style="width:0%"></span></div><span id="countB">0</span></div>
+          <div class="meter-row"><label>C象限</label><div class="meter-track"><span class="meter-fill c" id="barC" style="width:0%"></span></div><span id="countC">0</span></div>
+          <div class="meter-row"><label>D象限</label><div class="meter-track"><span class="meter-fill d" id="barD" style="width:0%"></span></div><span id="countD">0</span></div>
+        </div>
+      </div>
+      <div class="completion-card">
+        <div class="completion-ring" id="completionRing">
+          <div class="completion-ring-inner">
+            <strong id="completionPct">0%</strong>
+            <span>完成率</span>
+          </div>
+        </div>
+        <div class="completion-copy" id="completionCopy">等数据加载完成后，这里会给出一句今日节奏提示。</div>
+      </div>
+    </section>
+    <div class="quick-links">
+      <a class="quick-link" href="/web/new.html">创建任务</a>
+      <a class="quick-link" href="/web/tasks.html">进入四象限</a>
+    </div>
+    <div class="flex">
+      <div class="panel card" style="flex:1">
+        <div class="card-header">按分类统计</div>
+        <canvas id="catPie"></canvas>
+      </div>
+      <div class="panel card" style="flex:1">
+        <div class="card-header">按象限统计</div>
+        <canvas id="quadBar"></canvas>
+      </div>
+    </div>
+    <div class="flex" style="margin-top:24px">
+      <div class="panel card" style="flex:1">
+        <div class="card-header">按优先级统计</div>
+        <canvas id="priorityBar"></canvas>
+      </div>
+    </div>
+  </main>
+  <footer>诸葛菜 · 个人能效系统</footer>
+  <script>
+    async function loadStats(){
+      const res = await fetch('/api/stats');
+      const data = await res.json();
+      const total = data.total || 0;
+      const completed = data.completed || 0;
+      const pending = data.pending || 0;
+      const overdue = data.overdue || 0;
+      const dueSoon = data.due_soon || 0;
+      const recurring = data.recurring || 0;
+      const quads = data.quadrants || {};
+      const counts = [quads[1] || 0, quads[2] || 0, quads[3] || 0, quads[4] || 0];
+      const pct = total ? Math.round((completed / total) * 100) : 0;
+
+      document.getElementById('total').textContent = total;
+      document.getElementById('completed').textContent = completed;
+      document.getElementById('pending').textContent = pending;
+      document.getElementById('overdue').textContent = overdue;
+      document.getElementById('dueSoon').textContent = dueSoon;
+      document.getElementById('recurring').textContent = recurring;
+      document.getElementById('completionPct').textContent = `${pct}%`;
+      document.getElementById('completionRing').style.background = `conic-gradient(var(--primary) 0 ${pct}%, #ffd8cd ${pct}% 100%)`;
+      document.getElementById('summaryTag').textContent = overdue ? '先清红区' : (dueSoon ? '节奏紧凑' : '节奏平稳');
+      document.getElementById('summaryMessage').textContent = total
+        ? `当前共有 ${total} 个任务，${counts[0] + counts[2]} 个属于紧急区${overdue ? `，其中 ${overdue} 个已逾期` : ''}。`
+        : '当前还没有任务，先新建一个最重要的事项。';
+      document.getElementById('completionCopy').textContent = overdue
+        ? '红色象限压力偏高，建议优先处理临期任务。'
+        : `当前完成率 ${pct}%，${recurring} 个任务处于长期节奏维护中。`;
+      ['A','B','C','D'].forEach((label, idx) => {
+        const count = counts[idx];
+        const width = total ? Math.max(8, Math.round((count / total) * 100)) : 0;
+        document.getElementById(`bar${label}`).style.width = `${width}%`;
+        document.getElementById(`count${label}`).textContent = count;
+      });
+      const catLabels = Object.keys(data.categories || {});
+      const catVals = catLabels.map(k=>data.categories[k]);
+      new Chart(document.getElementById('catPie'), {
+        type: 'doughnut',
+        data: { labels: catLabels, datasets: [{ data: catVals, backgroundColor: ['#1e40af','#9333ea','#10b981','#f97316'] }] },
+        options: { plugins: { legend: { position:'bottom' } }, cutout: '62%' }
+      });
+      new Chart(document.getElementById('quadBar'), {
+        type: 'bar',
+        data: { labels: ['A象限','B象限','C象限','D象限'], datasets: [{ data: counts, backgroundColor:['#ff3333','#ffcc00','#9966ff','#33cc99'] }] },
+        options: { scales: { y: { beginAtZero: true, grid:{color:'#eadfd6'} }, x:{ grid:{display:false} } }, plugins:{ legend:{ display:false } } }
+      });
+      new Chart(document.getElementById('priorityBar'), {
+        type: 'bar',
+        data: { labels: ['高优先级','中优先级','低优先级'], datasets: [{ data: [data.priorities['高']||0, data.priorities['中']||0, data.priorities['低']||0], backgroundColor:['#ff3333','#ffcc00','#33cc99'] }] },
+        options: { scales: { y: { beginAtZero: true, grid:{color:'#eadfd6'} }, x:{ grid:{display:false} } }, plugins:{ legend:{ display:false } } }
+      });
+    }
+    loadStats();
+  </script>
+</body>
+</html>

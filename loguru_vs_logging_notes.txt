@@ -1,0 +1,27 @@
+
+一、接入方式
+- stdlib logging：需要配置格式化器、处理器、文件轮转器；在不同入口重复初始化，易出现重复 handler 或格式不一致。
+- loguru：开箱即用；logger.add 一行接入控制台与文件；支持 rotation/retention/encoding 等声明式参数；通过拦截器统一接管标准库日志，原有 logging.getLogger 调用无需改动。
+
+二、功能差异
+- 轮转策略：
+  - logging：本项目采用 RotatingFileHandler(maxBytes, backupCount) 实现 10MB 切分，需自行设置格式与编码。
+  - loguru：参数 rotation=\"10 MB\"、retention=1 即可；支持按大小/时间/函数动态决定。
+- 异常追踪：
+  - logging：需要手工 format/stack_info 或 exc_info。
+  - loguru：logger.opt(exception=...) 提供更易读的追踪；可选择 backtrace/diagnose。
+- 生态易用性：
+  - logging：标准库、零依赖，企业环境默认可用。
+  - loguru：第三方依赖，但 API 简洁、可读性好。
+
+三、在本项目的实践
+- 新增 loguru_config.init_loguru，统一在 Streamlit 与 FastAPI 入口调用；设置控制台与文件双通道；文件按 10MB 切分，保留 1 个备份。
+- 通过 InterceptHandler 将标准库日志转发至 loguru，保持 TaskManager 等模块的 logging.getLogger 调用无缝兼容。
+- 单元测试覆盖：验证 loguru 文件生成与轮转、以及标准库日志被拦截后写入文件。
+
+四、选型建议
+- 若追求部署零依赖且已有成熟 logging 规范，可继续使用标准库方案。
+- 若更看重开发效率、统一接入与易读的错误追踪，推荐采用 loguru 并拦截标准库日志，兼顾历史代码与新代码。
+
+五、结论
+- 在课程与小型项目场景下，loguru 的易用性与声明式配置更具优势；在大型或强约束环境下，可按策略并行支持，两者兼容。*** End Patch***}```ី

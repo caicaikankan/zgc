@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -69,11 +70,66 @@ class WeeklyReportManager:
             week_start=date.fromisoformat(str(r["week_start"])),
             week_end=date.fromisoformat(str(r["week_end"])),
             title=str(r["title"]),
-            content=str(r["content"]),
+            content=self.normalize_content(str(r["content"])),
             stats=stats if isinstance(stats, dict) else {},
             created_at=datetime.fromisoformat(str(r["created_at"])),
             updated_at=datetime.fromisoformat(str(r["updated_at"])),
         )
+
+    def normalize_content(self, content: str) -> str:
+        text = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
+        text = re.sub(r"(?i)<br\s*/?>", "\n", text)
+        text = re.sub(r"</?(span|div|h\d)\b[^>]*>", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"[ \t]+\n", "\n", text)
+
+        lines = text.split("\n")
+        out: List[str] = []
+        current_section = ""
+        seen_by_section: Dict[str, set] = {}
+
+        def clean_spaces(s: str) -> str:
+            s = re.sub(r"\s+", " ", str(s or "")).strip()
+            s = re.sub(r"\s+([：:])", r"\1", s)
+            s = re.sub(r"([：:])\s*", r"\1", s)
+            return s
+
+        for raw in lines:
+            line = clean_spaces(raw)
+            if not line:
+                if out and out[-1] != "":
+                    out.append("")
+                continue
+            if line.startswith("# "):
+                out.append(f"# {clean_spaces(line[2:])}")
+                current_section = ""
+                continue
+            if line.startswith("## "):
+                head = clean_spaces(line[3:])
+                m = re.match(r"^(\d+)[\.\、]?\s*(.*)$", head)
+                if m:
+                    idx = int(m.group(1))
+                    rest = clean_spaces(m.group(2))
+                    has_top = ("TOP" in rest.upper()) or ("（Top）" in rest) or ("(Top)" in rest)
+                    rest = re.sub(r"\s*[（(]?\s*TOP\s*[)）]?\s*$", "", rest, flags=re.IGNORECASE)
+                    head = f"{idx}. {rest}" + ("（Top）" if has_top else "")
+                line = f"## {head}"
+                out.append(line)
+                current_section = line
+                seen_by_section.setdefault(current_section, set())
+                continue
+            if line.startswith("-"):
+                item = clean_spaces(line[1:])
+                seen = seen_by_section.setdefault(current_section, set())
+                if item in seen:
+                    continue
+                seen.add(item)
+                out.append(f"- {item}")
+                continue
+            out.append(line)
+
+        while out and out[-1] == "":
+            out.pop()
+        return "\n".join(out)
 
     def upsert_report(
         self,
@@ -86,6 +142,7 @@ class WeeklyReportManager:
         ws = week_start.isoformat()
         we = (week_start + timedelta(days=6)).isoformat()
         now = datetime.now().isoformat(timespec="seconds")
+        content = self.normalize_content(content)
         stats_json = json.dumps(stats or {}, ensure_ascii=False)
         with self._get_conn() as conn:
             if user_id is None:

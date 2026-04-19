@@ -140,3 +140,38 @@ def test_weekly_report_dedupe_titles_and_focus(tmp_path):
     focus = stats["top_focus_tasks"]
     assert len(focus) == 1
     assert int(focus[0]["minutes"]) == 50
+
+
+def test_weekly_report_normalize_legacy_markup_and_duplicates(tmp_path):
+    db = tmp_path / "legacy.db"
+    wr = WeeklyReportManager(db_path=str(db))
+    raw = """# 个人周报（2026-04-12 ~ 2026-04-18）
+
+## <span class='wk-sec wk-sec-2'>2</span> 本周完成事项 <span class='wk-badge wk-badge-top'>TOP</span>
+- <span class='wk-item wk-item-done'>周报示例-2026-04-12 <span class='wk-tag wk-tag-focus'>重点推进</span></span>
+- <span class='wk-item wk-item-done'>周报示例-2026-04-12 <span class='wk-tag wk-tag-focus'>重点推进</span></span>
+
+## <span class='wk-sec wk-sec-4'>4</span> 本周专注任务 <span class='wk-badge wk-badge-top'>TOP</span>
+- <span class='wk-item wk-item-focus'>周报示例-2026-04-12 <span class='wk-tag wk-tag-focus'>重点推进</span>：25 分钟</span>
+- <span class='wk-item wk-item-focus'>周报示例-2026-04-12 <span class='wk-tag wk-tag-focus'>重点推进</span>：25 分钟</span>
+"""
+    normalized = wr.normalize_content(raw)
+    assert "<span" not in normalized
+    assert "## 2. 本周完成事项（Top）" in normalized
+    assert normalized.count("周报示例-2026-04-12 重点推进") == 2
+    assert normalized.count("：25 分钟") == 1
+
+
+def test_weekly_report_upsert_and_get_normalize_content(tmp_path):
+    db = tmp_path / "sanitize.db"
+    wr = WeeklyReportManager(db_path=str(db))
+    ws = date(2026, 4, 12)
+    raw = """## <span class='wk-sec wk-sec-3'>3</span> 本周新增事项 <span class='wk-badge wk-badge-top'>TOP</span>
+- <span class='wk-item wk-item-new'>周报示例-2026-04-12 <span class='wk-tag wk-tag-learn'>本周学习</span></span>
+- <span class='wk-item wk-item-new'>周报示例-2026-04-12 <span class='wk-tag wk-tag-learn'>本周学习</span></span>
+"""
+    wr.upsert_report(user_id=1, week_start=ws, title="t", content=raw, stats={})
+    got = wr.get_report(user_id=1, week_start=ws)
+    assert got is not None
+    assert "<span" not in got.content
+    assert got.content.count("周报示例-2026-04-12 本周学习") == 1

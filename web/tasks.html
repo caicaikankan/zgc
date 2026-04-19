@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>诸葛菜 - 任务四象限</title>
+  <link rel="stylesheet" href="/web/style.css">
+</head>
+<body class="page-matrix">
+  <header>
+    <div class="brand">🗂️ 诸葛菜 - 任务四象限</div>
+    <nav class="nav">
+      <a href="/web/index.html">首页</a>
+      <a class="active" href="/web/tasks.html">任务四象限</a>
+      <a href="/web/new.html">添加任务</a>
+    </nav>
+  </header>
+  <main>
+    <div class="title"><span>🧭</span><h2>任务矩阵（四象限）</h2></div>
+    <p class="helper-text">支持拖拽调整象限，也支持直接编辑、完成/恢复和删除任务。拖拽时卡片会放大并高亮目标象限，避免错位和误投放。</p>
+    <div class="board">
+      <div class="zone q2" data-q="2" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,2)">
+        <div class="zone-head">B象限（重要不紧急）</div>
+        <div id="q2" class="zone-body"></div>
+      </div>
+      <div class="zone q1" data-q="1" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,1)">
+        <div class="zone-head">A象限（重要且紧急）</div>
+        <div id="q1" class="zone-body"></div>
+      </div>
+      <div class="zone q4" data-q="4" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,4)">
+        <div class="zone-head">D象限（不重要不紧急）</div>
+        <div id="q4" class="zone-body"></div>
+      </div>
+      <div class="zone q3" data-q="3" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event,3)">
+        <div class="zone-head">C象限（不重要但紧急）</div>
+        <div id="q3" class="zone-body"></div>
+      </div>
+    </div>
+  </main>
+  <footer>拖拽卡片到不同象限以更新任务的紧急/重要程度</footer>
+  <script>
+    function fmtDate(iso){
+      if(!iso) return '';
+      return String(iso).replace('T', ' ').slice(0, 16);
+    }
+
+    function chip(text, cls=''){
+      return `<span class="chip ${cls}">${text}</span>`;
+    }
+
+    function categoryClass(category){
+      return {
+        '工作': 'task-work',
+        '学习': 'task-study',
+        '生活': 'task-life',
+        '健康': 'task-health'
+      }[category] || 'task-work';
+    }
+
+    function isOverdue(task){
+      return !!task.due_at && !task.completed && new Date(task.due_at).getTime() < Date.now();
+    }
+
+    async function loadTasks(){
+      const res = await fetch('/api/tasks');
+      const items = await res.json();
+      for(const q of [1,2,3,4]){
+        const box = document.getElementById('q'+q);
+        box.innerHTML = '';
+      }
+      items.forEach(t=>{
+        const el = document.createElement('div');
+        const overdue = isOverdue(t);
+        const doneClass = t.completed ? ' task-completed' : '';
+        const overdueClass = overdue ? ' task-overdue' : '';
+        el.className = `card task ${categoryClass(t.category)}${doneClass}${overdueClass}`;
+        el.draggable = true;
+        el.ondragstart = e => {
+          el.classList.add('task-card--dragging');
+          e.dataTransfer.setData('text/plain', String(t.id));
+        };
+        el.ondragend = () => {
+          el.classList.remove('task-card--dragging');
+          document.querySelectorAll('.zone').forEach(zone => zone.classList.remove('zone--over'));
+        };
+        const chips = [
+          chip(t.category),
+          chip(`优先级 ${t.priority || '中'}`, `priority-${t.priority || '中'}`),
+          t.completed ? chip('已完成', 'chip-success') : chip('进行中', 'chip-warn'),
+          t.is_recurring ? chip(ruleLabel(t.recurrence_rule), 'chip-info') : ''
+        ].filter(Boolean).join('');
+        const dueText = t.due_at ? `<span class="task-time">截止 ${fmtDate(t.due_at)}</span>` : `<span class="task-time">创建 ${(t.created_at||'').replace('T',' ').slice(0,16)}</span>`;
+        const overdueSticker = overdue ? `<span class="task-status-sticker">⚠ 逾期</span>` : '';
+        const doneMark = t.completed ? `<span class="done-mark">✔</span>` : '';
+        el.innerHTML = `
+          ${overdueSticker}
+          <div class="task-head">
+            <div class="task-title">${t.title}</div>
+            ${doneMark}
+          </div>
+          <div class="task-desc">${t.description || '暂无描述'}</div>
+          <div class="task-meta">
+            ${chips}
+          </div>
+          <div class="task-meta">
+            ${dueText}
+          </div>
+          <div class="task-actions">
+            <a class="mini-btn" href="/web/new.html?id=${t.id}" title="编辑">✎</a>
+            <button class="mini-btn" type="button" title="${t.completed ? '恢复' : '完成'}" onclick="toggleDone(event, ${t.id})">${t.completed ? '↺' : '✓'}</button>
+            <button class="mini-btn danger" type="button" title="删除" onclick="removeTask(event, ${t.id})">✕</button>
+          </div>`;
+        const box = document.getElementById('q'+t.quadrant);
+        box.appendChild(el);
+      });
+    }
+
+    function ruleLabel(rule){
+      const labels = { daily: '每天重复', weekly: '每周重复', monthly: '每月重复' };
+      return labels[rule] || '重复任务';
+    }
+
+    function onDragOver(ev){
+      ev.preventDefault();
+      const zone = ev.currentTarget;
+      if(zone) zone.classList.add('zone--over');
+    }
+
+    function onDragLeave(ev){
+      const zone = ev.currentTarget;
+      if(zone) zone.classList.remove('zone--over');
+    }
+
+    async function onDrop(ev, quadrant){
+      ev.preventDefault();
+      const zone = ev.currentTarget;
+      if(zone) zone.classList.remove('zone--over');
+      const id = Number(ev.dataTransfer.getData('text/plain'));
+      const resTask = await fetch('/api/tasks/' + id);
+      const t = await resTask.json();
+      if(!t) return;
+      const body = {
+        title: t.title,
+        description: t.description || '',
+        category: t.category,
+        quadrant,
+        due_at: t.due_at,
+        completed: !!t.completed,
+        priority: t.priority || '中',
+        is_recurring: !!t.is_recurring,
+        recurrence_rule: t.recurrence_rule || 'none',
+        recurrence_until: t.recurrence_until
+      };
+      await fetch('/api/tasks/'+id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      loadTasks();
+    }
+
+    async function toggleDone(ev, id){
+      ev.preventDefault();
+      ev.stopPropagation();
+      const resTask = await fetch('/api/tasks/' + id);
+      const t = await resTask.json();
+      if(!t || !resTask.ok) return;
+      const body = {
+        title: t.title,
+        description: t.description || '',
+        category: t.category,
+        quadrant: t.quadrant,
+        due_at: t.due_at,
+        completed: !t.completed,
+        priority: t.priority || '中',
+        is_recurring: !!t.is_recurring,
+        recurrence_rule: t.recurrence_rule || 'none',
+        recurrence_until: t.recurrence_until
+      };
+      await fetch('/api/tasks/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      loadTasks();
+    }
+
+    async function removeTask(ev, id){
+      ev.preventDefault();
+      ev.stopPropagation();
+      if(!window.confirm('确认删除这个任务吗？')) return;
+      await fetch('/api/tasks/' + id, { method:'DELETE' });
+      loadTasks();
+    }
+
+    loadTasks();
+  </script>
+</body>
+</html>
