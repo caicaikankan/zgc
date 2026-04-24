@@ -1,6 +1,6 @@
 # zgc-app
 
-> PR 门禁验证：此文件包含一次无业务影响的微小改动用于触发 PR 流水线测试
+北京中关村学院/vibecode-bootcamp，项目详情见： `https://gitee.com/zgcai/vibecode-bootcamp`
 
 ## 运行
 1. 安装依赖  
